@@ -1,0 +1,106 @@
+const API_URL = "http://127.0.0.1:5000/api";
+
+async function request(
+    endpoint,
+    options = {}
+) {
+    const token = localStorage.getItem(
+        "access_token"
+    );
+
+    const headers = {
+        "Content-Type": "application/json",
+        ...(options.headers || {})
+    };
+
+    if (token) {
+        headers.Authorization =
+            `Bearer ${token}`;
+    }
+
+    const response = await fetch(
+        `${API_URL}${endpoint}`,
+        {
+            ...options,
+            headers
+        }
+    );
+
+    let data = null;
+
+    try {
+        data = await response.json();
+    } catch {
+        data = null;
+    }
+
+    if (
+        response.status === 401
+    ) {
+        localStorage.removeItem(
+            "access_token"
+        );
+
+        window.location.href =
+            "/login";
+
+        throw new Error(
+            "Sessão expirada."
+        );
+    }
+
+    if (!response.ok) {
+
+        const mensagem =
+            data?.erro?.mensagem ||
+            data?.msg ||
+            "Erro na comunicação com a API.";
+
+        throw new Error(
+            mensagem
+        );
+    }
+
+    return data;
+}
+
+export const api = {
+
+    get(endpoint) {
+        return request(
+            endpoint,
+            {
+                method: "GET"
+            }
+        );
+    },
+
+    post(endpoint, body) {
+        return request(
+            endpoint,
+            {
+                method: "POST",
+                body: JSON.stringify(body)
+            }
+        );
+    },
+
+    put(endpoint, body) {
+        return request(
+            endpoint,
+            {
+                method: "PUT",
+                body: JSON.stringify(body)
+            }
+        );
+    },
+
+    delete(endpoint) {
+        return request(
+            endpoint,
+            {
+                method: "DELETE"
+            }
+        );
+    }
+};
