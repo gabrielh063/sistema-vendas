@@ -31,6 +31,14 @@ export async function consultarEstoque(
     return resposta.data;
 }
 
+export async function cancelarVenda(vendaId) {
+
+    return api.put(
+        `/vendas/${vendaId}/cancelar`
+    );
+
+}
+
 export async function listarVendas({
     page = 1,
     per_page = 20,

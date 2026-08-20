@@ -1,0 +1,56 @@
+services:
+  mariadb:
+    image: mariadb:11
+    container_name: sistema-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: sistema_gestao
+      MYSQL_USER: root
+      MYSQL_PASSWORD: root
+    ports:
+      - "3307:3306"
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: sistema-backend
+    restart: unless-stopped
+    environment:
+      FLASK_APP: backend.app:create_app
+      FLASK_ENV: development
+      DB_USER: root
+      DB_PASSWORD: root
+      DB_HOST: mariadb
+      DB_PORT: 3306
+      DB_NAME: sistema_gestao
+    ports:
+      - "5000:5000"
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app/backend
+
+  frontend:
+    build: ./frontend
+    container_name: sistema-frontend
+    restart: unless-stopped
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+
+volumes:
+  mariadb_data:

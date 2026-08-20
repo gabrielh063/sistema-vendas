@@ -20,8 +20,18 @@ class EstoqueMovimentacao(db.Model):
             ondelete="SET NULL",
             onupdate="CASCADE"
         ),
-        nullable=False
+        nullable=True
     )
+
+    produto_id = db.Column(
+    db.BigInteger,
+    db.ForeignKey(
+        "produtos.id",
+        ondelete="SET NULL",
+        onupdate="CASCADE"
+    ),
+    nullable=True
+)
 
     usuario_id = db.Column(
         db.BigInteger,

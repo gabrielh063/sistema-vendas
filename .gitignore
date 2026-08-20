@@ -1,6 +1,19 @@
-.venv/
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+
+# Ambiente
 .env
+.venv/
+venv/
+
+# IDE
 .vscode/
 .idea/
+
+# Sistema
+.DS_Store

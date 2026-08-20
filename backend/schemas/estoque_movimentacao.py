@@ -29,7 +29,9 @@ class EstoqueMovimentacaoCreate(BaseModel):
     tipo: TipoMovimentacao
 
     quantidade: Decimal = Field(
-        gt=0
+        gt=0,
+        max_digits=12,
+        decimal_places=3
     )
 
     origem: Optional[str] = Field(
