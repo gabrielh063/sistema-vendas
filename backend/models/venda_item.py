@@ -28,7 +28,7 @@ class VendaItem(db.Model):
             onupdate="CASCADE",
             ondelete="SET NULL"
         ),
-        nullable=False
+        nullable=True
     )
     
     nome_produto = db.Column(

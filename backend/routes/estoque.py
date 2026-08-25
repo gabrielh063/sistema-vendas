@@ -6,12 +6,12 @@ from flask_jwt_extended import (
 from pydantic import ValidationError
 from sqlalchemy import or_
 
-from backend.database import db
 from backend.models.produto import Produto
 from backend.schemas.estoque_movimentacao import (
     EstoqueMovimentacaoCreate
 )
 from backend.services import estoque_service
+from backend.tenant import obter_sessao_tenant
 from backend.utils.responses import sucesso, erro
 
 
@@ -33,12 +33,17 @@ estoque_bp = Blueprint(
 @jwt_required()
 def consultar_estoque(produto_id):
 
-    produto = Produto.query.get(
-        produto_id
+    session = obter_sessao_tenant()
+
+    produto = (
+        session.query(Produto)
+        .filter(
+            Produto.id == produto_id
+        )
+        .first()
     )
 
     if produto is None:
-
         return erro(
             "PRODUTO_NAO_ENCONTRADO",
             "Produto não encontrado.",
@@ -77,9 +82,11 @@ def consultar_estoque(produto_id):
         {
             "produto_id": produto.id,
 
-            "produto": produto.nome,
+            "produto":
+                produto.nome,
 
-            "tipo": produto.tipo,
+            "tipo":
+                produto.tipo,
 
             "controla_estoque":
                 produto.controla_estoque,
@@ -107,12 +114,13 @@ def consultar_estoque(produto_id):
 @jwt_required()
 def listar_estoque():
 
+    session = obter_sessao_tenant()
+
     pagina = request.args.get(
         "page",
         default=1,
         type=int
     )
-
 
     por_pagina = request.args.get(
         "per_page",
@@ -120,13 +128,11 @@ def listar_estoque():
         type=int
     )
 
-
     busca = request.args.get(
         "busca",
         default="",
         type=str
     ).strip()
-
 
     somente_ativos = request.args.get(
         "ativo",
@@ -134,24 +140,28 @@ def listar_estoque():
         type=str
     ).lower()
 
+    # --------------------------------------------------------
+    # Validar paginação
+    # --------------------------------------------------------
 
     if pagina < 1:
-
         pagina = 1
 
-
     if por_pagina < 1:
-
         por_pagina = 20
 
-
     if por_pagina > 100:
-
         por_pagina = 100
 
+    # --------------------------------------------------------
+    # Query utilizando SOMENTE a sessão do tenant
+    # --------------------------------------------------------
 
-    query = Produto.query
+    query = session.query(Produto)
 
+    # --------------------------------------------------------
+    # Filtro de ativo
+    # --------------------------------------------------------
 
     if somente_ativos in {
         "true",
@@ -162,7 +172,6 @@ def listar_estoque():
         query = query.filter(
             Produto.ativo.is_(True)
         )
-
 
     elif somente_ativos in {
         "false",
@@ -175,16 +184,16 @@ def listar_estoque():
             Produto.ativo.is_(False)
         )
 
+    # --------------------------------------------------------
+    # Busca
+    # --------------------------------------------------------
 
     if busca:
 
         termo = f"%{busca}%"
 
-
         query = query.filter(
-
             or_(
-
                 Produto.nome.ilike(
                     termo
                 ),
@@ -196,25 +205,54 @@ def listar_estoque():
                 Produto.codigo_barras.ilike(
                     termo
                 )
-
             )
-
         )
 
+    # --------------------------------------------------------
+    # Ordenação
+    # --------------------------------------------------------
 
-    paginacao = query.order_by(
+    query = query.order_by(
         Produto.nome.asc()
-    ).paginate(
-        page=pagina,
-        per_page=por_pagina,
-        error_out=False
     )
 
+    # --------------------------------------------------------
+    # Total de registros
+    # --------------------------------------------------------
 
-    produtos = []
+    total = query.count()
 
+    # --------------------------------------------------------
+    # Paginação manual
+    # --------------------------------------------------------
 
-    for produto in paginacao.items:
+    produtos = (
+        query
+        .offset(
+            (pagina - 1) * por_pagina
+        )
+        .limit(
+            por_pagina
+        )
+        .all()
+    )
+
+    # --------------------------------------------------------
+    # Total de páginas
+    # --------------------------------------------------------
+
+    total_paginas = (
+        (total + por_pagina - 1)
+        // por_pagina
+    )
+
+    # --------------------------------------------------------
+    # Montar resposta
+    # --------------------------------------------------------
+
+    dados_produtos = []
+
+    for produto in produtos:
 
         saldo = (
             estoque_service
@@ -223,8 +261,7 @@ def listar_estoque():
             )
         )
 
-
-        produtos.append({
+        dados_produtos.append({
 
             "produto_id":
                 produto.id,
@@ -248,9 +285,7 @@ def listar_estoque():
                 produto.ativo,
 
             "quantidade_atual":
-                float(
-                    saldo
-                ),
+                float(saldo),
 
             "preco_custo":
                 float(
@@ -261,44 +296,42 @@ def listar_estoque():
                 float(
                     produto.preco_venda or 0
                 )
-
         })
 
+    # --------------------------------------------------------
+    # Resposta
+    # --------------------------------------------------------
 
     return sucesso(
-
         "Estoque listado com sucesso.",
-
         {
 
             "produtos":
-                produtos,
+                dados_produtos,
 
             "paginacao": {
 
                 "pagina":
-                    paginacao.page,
+                    pagina,
 
                 "por_pagina":
-                    paginacao.per_page,
+                    por_pagina,
 
                 "total":
-                    paginacao.total,
+                    total,
 
                 "total_paginas":
-                    paginacao.pages,
+                    total_paginas,
 
                 "tem_anterior":
-                    paginacao.has_prev,
+                    pagina > 1,
 
                 "tem_proxima":
-                    paginacao.has_next
-
+                    pagina < total_paginas
             }
-
         }
-
     )
+
 
 # ============================================================
 # CRIAR MOVIMENTAÇÃO
@@ -310,6 +343,8 @@ def listar_estoque():
 )
 @jwt_required()
 def criar_movimentacao():
+
+    session = obter_sessao_tenant()
 
     dados = request.get_json(
         silent=True
@@ -339,9 +374,17 @@ def criar_movimentacao():
             validation_error.errors()
         )
 
+    # --------------------------------------------------------
+    # Buscar produto no tenant
+    # --------------------------------------------------------
 
-    produto = Produto.query.get(
-        movimentacao_data.produto_id
+    produto = (
+        session.query(Produto)
+        .filter(
+            Produto.id ==
+            movimentacao_data.produto_id
+        )
+        .first()
     )
 
     if produto is None:
@@ -352,11 +395,9 @@ def criar_movimentacao():
             404
         )
 
-
     usuario_id = int(
         get_jwt_identity()
     )
-
 
     try:
 
@@ -386,12 +427,13 @@ def criar_movimentacao():
             )
         )
 
-        db.session.commit()
-
+        # IMPORTANTE:
+        # commit da sessão do tenant
+        session.commit()
 
     except ValueError as validation_error:
 
-        db.session.rollback()
+        session.rollback()
 
         return erro(
             "MOVIMENTACAO_INVALIDA",
@@ -399,10 +441,9 @@ def criar_movimentacao():
             400
         )
 
-
     except Exception as db_error:
 
-        db.session.rollback()
+        session.rollback()
 
         return erro(
             "ERRO_ESTOQUE",
@@ -411,10 +452,10 @@ def criar_movimentacao():
             str(db_error)
         )
 
-
     return sucesso(
         "Movimentação realizada com sucesso.",
         {
+
             "id":
                 movimentacao.id,
 
@@ -452,9 +493,11 @@ def criar_movimentacao():
                 movimentacao.observacao,
 
             "criado_em":
-                movimentacao.criado_em.isoformat()
-                if movimentacao.criado_em
-                else None
+                (
+                    movimentacao.criado_em.isoformat()
+                    if movimentacao.criado_em
+                    else None
+                )
         },
         201
     )
@@ -486,7 +529,6 @@ def listar_movimentacoes():
         type=int
     )
 
-
     if limite <= 0:
 
         return erro(
@@ -495,11 +537,8 @@ def listar_movimentacoes():
             400
         )
 
-
     if limite > 500:
-
         limite = 500
-
 
     try:
 
@@ -527,9 +566,7 @@ def listar_movimentacoes():
             str(error)
         )
 
-
     dados = []
-
 
     for movimentacao in movimentacoes:
 
@@ -572,11 +609,12 @@ def listar_movimentacoes():
                 movimentacao.observacao,
 
             "criado_em":
-                movimentacao.criado_em.isoformat()
-                if movimentacao.criado_em
-                else None
+                (
+                    movimentacao.criado_em.isoformat()
+                    if movimentacao.criado_em
+                    else None
+                )
         })
-
 
     return sucesso(
         "Histórico de estoque consultado com sucesso.",
@@ -611,9 +649,7 @@ def estoque_baixo():
             str(error)
         )
 
-
     dados = []
-
 
     for produto in produtos:
 
@@ -640,7 +676,6 @@ def estoque_baixo():
                     produto["diferenca"]
                 )
         })
-
 
     return sucesso(
         "Produtos com estoque baixo consultados com sucesso.",

@@ -1,7 +1,7 @@
 from sqlalchemy import or_
 
-from backend.database import db
 from backend.models.produto import Produto
+from backend.tenant import obter_sessao_tenant
 
 
 def listar_produtos(
@@ -9,8 +9,7 @@ def listar_produtos(
     ativo=True
 ):
     """
-    Lista produtos com possibilidade de pesquisa
-    e filtro por status.
+    Lista produtos do tenant autenticado.
 
     Parâmetros:
 
@@ -24,29 +23,27 @@ def listar_produtos(
         None  -> todos
     """
 
-    query = Produto.query
+    session = obter_sessao_tenant()
+
+    query = session.query(Produto)
 
     # ============================================================
     # FILTRO POR STATUS
     # ============================================================
 
     if ativo is not None:
-
         query = query.filter(
             Produto.ativo == ativo
         )
-
 
     # ============================================================
     # PESQUISA
     # ============================================================
 
     if busca:
-
         busca = busca.strip()
 
         if busca:
-
             termo = f"%{busca}%"
 
             query = query.filter(
@@ -57,7 +54,6 @@ def listar_produtos(
                 )
             )
 
-
     # ============================================================
     # ORDENAÇÃO
     # ============================================================
@@ -66,16 +62,22 @@ def listar_produtos(
         Produto.nome.asc()
     )
 
-
     return query.all()
 
 
 def buscar_produto(produto_id):
 
-    return Produto.query.get(produto_id)
+    session = obter_sessao_tenant()
+
+    return session.get(
+        Produto,
+        produto_id
+    )
 
 
 def criar_produto(produto_data):
+
+    session = obter_sessao_tenant()
 
     produto = Produto(
         categoria_id=produto_data.categoria_id,
@@ -91,13 +93,21 @@ def criar_produto(produto_data):
         ativo=produto_data.ativo
     )
 
-    db.session.add(produto)
-    db.session.commit()
+    session.add(produto)
+
+    session.commit()
+
+    session.refresh(produto)
 
     return produto
 
 
-def atualizar_produto(produto, produto_data):
+def atualizar_produto(
+    produto,
+    produto_data
+):
+
+    session = obter_sessao_tenant()
 
     dados = produto_data.model_dump(
         exclude_unset=True
@@ -111,29 +121,45 @@ def atualizar_produto(produto, produto_data):
             valor
         )
 
-    db.session.commit()
+    session.commit()
+
+    session.refresh(produto)
 
     return produto
+
 
 def ativar_produto(produto):
 
+    session = obter_sessao_tenant()
+
     produto.ativo = True
 
-    db.session.commit()
+    session.commit()
+
+    session.refresh(produto)
 
     return produto
+
 
 def desativar_produto(produto):
 
+    session = obter_sessao_tenant()
+
     produto.ativo = False
 
-    db.session.commit()
+    session.commit()
+
+    session.refresh(produto)
 
     return produto
 
+
 def excluir_definitivamente(produto):
 
-    db.session.delete(produto)
-    db.session.commit()
+    session = obter_sessao_tenant()
+
+    session.delete(produto)
+
+    session.commit()
 
     return produto

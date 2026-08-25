@@ -1,12 +1,10 @@
 from decimal import Decimal
 
-from backend.database import db
-
 from backend.models.estoque_movimentacao import (
     EstoqueMovimentacao
 )
-
 from backend.models.produto import Produto
+from backend.tenant import obter_sessao_tenant
 
 
 TIPOS_ENTRADA = {
@@ -37,15 +35,10 @@ TIPOS_VALIDOS = (
 
 def buscar_saldo_atual(produto_id):
 
-    """
-    Retorna o saldo atual do produto.
+    session = obter_sessao_tenant()
 
-    O saldo é obtido através da última
-    movimentação registrada.
-    """
-
-    ultima_movimentacao = (
-        EstoqueMovimentacao.query
+    movimentacao = (
+        session.query(EstoqueMovimentacao)
         .filter(
             EstoqueMovimentacao.produto_id == produto_id
         )
@@ -55,15 +48,12 @@ def buscar_saldo_atual(produto_id):
         .first()
     )
 
-
-    if ultima_movimentacao is None:
-
+    if movimentacao is None:
         return Decimal("0.000")
-
 
     return Decimal(
         str(
-            ultima_movimentacao.saldo_posterior
+            movimentacao.saldo_posterior
         )
     )
 
@@ -73,28 +63,22 @@ def buscar_saldo_atual(produto_id):
 # ============================================================
 
 def validar_produto_estoque(produto):
-
     """
     Valida se o produto pode participar
     de movimentações de estoque.
     """
 
     if produto is None:
-
         raise ValueError(
             "Produto não encontrado."
         )
 
-
     if produto.tipo == "SERVICO":
-
         raise ValueError(
             "Serviços não possuem controle de estoque."
         )
 
-
     if not produto.controla_estoque:
-
         raise ValueError(
             "Este produto não possui controle de estoque."
         )
@@ -113,67 +97,62 @@ def criar_movimentacao(
     origem_id=None,
     observacao=None
 ):
-
     """
     Cria uma movimentação de estoque.
 
     Não executa commit.
-
     A transação deve ser controlada
     pela operação que chamou o serviço.
     """
 
+    session = obter_sessao_tenant()
+
     quantidade = Decimal(
         str(quantidade)
     )
-
 
     # ========================================================
     # VALIDAR QUANTIDADE
     # ========================================================
 
     if quantidade <= 0:
-
         raise ValueError(
             "A quantidade deve ser maior que zero."
         )
-
 
     # ========================================================
     # VALIDAR TIPO
     # ========================================================
 
     if tipo not in TIPOS_VALIDOS:
-
         raise ValueError(
             "Tipo de movimentação inválido."
         )
-
 
     # ========================================================
     # BUSCAR PRODUTO
     # ========================================================
 
-    produto = Produto.query.get(
-        produto_id
+    produto = (
+        session.query(Produto)
+        .filter(
+            Produto.id == produto_id
+        )
+        .first()
     )
-
 
     validar_produto_estoque(
         produto
     )
-
 
     # ========================================================
     # TRANSFERÊNCIA
     # ========================================================
 
     if tipo == "TRANSFERENCIA":
-
         raise ValueError(
             "Transferência ainda não implementada."
         )
-
 
     # ========================================================
     # SALDO ATUAL
@@ -182,7 +161,6 @@ def criar_movimentacao(
     saldo_anterior = buscar_saldo_atual(
         produto_id
     )
-
 
     # ========================================================
     # ENTRADA
@@ -195,7 +173,6 @@ def criar_movimentacao(
             quantidade
         )
 
-
     # ========================================================
     # SAÍDA
     # ========================================================
@@ -203,56 +180,40 @@ def criar_movimentacao(
     elif tipo in TIPOS_SAIDA:
 
         if saldo_anterior < quantidade:
-
             raise ValueError(
                 "Estoque insuficiente para realizar "
                 "esta movimentação."
             )
-
 
         saldo_posterior = (
             saldo_anterior -
             quantidade
         )
 
-
     else:
-
         raise ValueError(
             "Tipo de movimentação inválido."
         )
-
 
     # ========================================================
     # CRIAR MOVIMENTAÇÃO
     # ========================================================
 
     movimentacao = EstoqueMovimentacao(
-
         produto_id=produto_id,
-
         usuario_id=usuario_id,
-
         tipo=tipo,
-
         quantidade=quantidade,
-
         saldo_anterior=saldo_anterior,
-
         saldo_posterior=saldo_posterior,
-
         origem=origem,
-
         origem_id=origem_id,
-
         observacao=observacao
     )
 
-
-    db.session.add(
+    session.add(
         movimentacao
     )
-
 
     return movimentacao
 
@@ -266,43 +227,36 @@ def listar_movimentacoes(
     tipo=None,
     limite=100
 ):
-
     """
     Lista o histórico de movimentações.
     """
 
+    session = obter_sessao_tenant()
+
     query = (
-        EstoqueMovimentacao.query
+        session.query(EstoqueMovimentacao)
     )
 
-
     if produto_id is not None:
-
         query = query.filter(
             EstoqueMovimentacao.produto_id ==
             produto_id
         )
 
-
     if tipo:
-
         query = query.filter(
             EstoqueMovimentacao.tipo ==
             tipo
         )
 
-
     query = query.order_by(
         EstoqueMovimentacao.id.desc()
     )
 
-
     if limite:
-
         query = query.limit(
             limite
         )
-
 
     return query.all()
 
@@ -312,14 +266,15 @@ def listar_movimentacoes(
 # ============================================================
 
 def buscar_produtos_estoque_baixo():
-
     """
     Retorna produtos ativos que possuem
     estoque igual ou abaixo do estoque mínimo.
     """
 
+    session = obter_sessao_tenant()
+
     produtos = (
-        Produto.query
+        session.query(Produto)
         .filter(
             Produto.tipo == "PRODUTO",
             Produto.controla_estoque == True,
@@ -331,9 +286,7 @@ def buscar_produtos_estoque_baixo():
         .all()
     )
 
-
     resultado = []
-
 
     for produto in produtos:
 
@@ -341,13 +294,11 @@ def buscar_produtos_estoque_baixo():
             produto.id
         )
 
-
         estoque_minimo = Decimal(
             str(
                 produto.estoque_minimo or 0
             )
         )
-
 
         if saldo <= estoque_minimo:
 
@@ -367,8 +318,6 @@ def buscar_produtos_estoque_baixo():
 
                 "diferenca":
                     estoque_minimo - saldo
-
             })
-
 
     return resultado

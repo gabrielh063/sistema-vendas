@@ -1,20 +1,32 @@
-from backend.database import db
 from backend.models.categoria import Categoria
+from backend.tenant import obter_sessao_tenant
 
 
 def listar_categorias():
 
-    return Categoria.query.filter_by(
-        ativo=True
-    ).all()
+    session = obter_sessao_tenant()
+
+    return (
+        session.query(Categoria)
+        .filter_by(ativo=True)
+        .all()
+    )
 
 
 def buscar_categoria(categoria_id):
 
-    return Categoria.query.get(categoria_id)
+    session = obter_sessao_tenant()
+
+    return (
+        session.query(Categoria)
+        .filter_by(id=categoria_id)
+        .first()
+    )
 
 
 def criar_categoria(categoria_data):
+
+    session = obter_sessao_tenant()
 
     categoria = Categoria(
         nome=categoria_data.nome,
@@ -22,34 +34,42 @@ def criar_categoria(categoria_data):
         ativo=categoria_data.ativo
     )
 
-    db.session.add(categoria)
-    db.session.commit()
+    session.add(categoria)
+    session.commit()
+    session.refresh(categoria)
 
     return categoria
 
 
 def atualizar_categoria(categoria, categoria_data):
 
+    session = obter_sessao_tenant()
+
     dados = categoria_data.model_dump(
         exclude_unset=True
     )
 
     for campo, valor in dados.items():
+
         setattr(
             categoria,
             campo,
             valor
         )
 
-    db.session.commit()
+    session.commit()
+    session.refresh(categoria)
 
     return categoria
 
 
 def desativar_categoria(categoria):
 
+    session = obter_sessao_tenant()
+
     categoria.ativo = False
 
-    db.session.commit()
+    session.commit()
+    session.refresh(categoria)
 
     return categoria

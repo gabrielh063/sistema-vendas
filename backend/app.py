@@ -18,6 +18,8 @@ from backend.models.venda import Venda
 from backend.models.venda_item import VendaItem
 from backend.routes.vendas import vendas_bp
 from backend.routes.dashboard import dashboard_bp
+from backend.models.tenant import Tenant
+from backend.tenant import fechar_sessao_tenant 
 
 def create_app():
 
@@ -92,6 +94,10 @@ def create_app():
                 "message": str(e)
             }, 500
 
+    app.teardown_appcontext(
+        fechar_sessao_tenant
+    )
+    
     return app
 
 
@@ -102,6 +108,6 @@ if __name__ == "__main__":
 
     app.run(
         host="127.0.0.1",
-        port=5000,
+        port=5001,
         debug=True
     )

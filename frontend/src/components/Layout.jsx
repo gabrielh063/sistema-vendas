@@ -1,12 +1,17 @@
-import { Outlet, NavLink, useNavigate } from "react-router-dom";
+import { Outlet, NavLink } from "react-router-dom";
 import { logout } from "../services/authService";
 
 export default function Layout() {
-    const navigate = useNavigate();
-
     function handleLogout() {
         logout();
     }
+
+    const linkClass = ({ isActive }) =>
+        `d-block text-decoration-none rounded p-3 mb-2 ${
+            isActive
+                ? "bg-primary text-white"
+                : "text-white"
+        }`;
 
     return (
         <div className="d-flex min-vh-100 bg-light">
@@ -17,6 +22,7 @@ export default function Layout() {
                 style={{ width: "240px" }}
             >
 
+                {/* Logo / título */}
                 <div className="p-4 border-bottom border-secondary">
                     <h4 className="mb-0">
                         Sistema de Gestão
@@ -27,77 +33,55 @@ export default function Layout() {
                     </small>
                 </div>
 
+                {/* Menu */}
                 <nav className="p-3 flex-grow-1">
 
                     <NavLink
                         to="/dashboard"
-                        className={({ isActive }) =>
-                            `d-block text-decoration-none rounded p-3 mb-2 ${
-                                isActive
-                                    ? "bg-primary text-white"
-                                    : "text-white"
-                            }`
-                        }
+                        className={linkClass}
                     >
                         Dashboard
                     </NavLink>
 
                     <NavLink
+                        to="/categorias"
+                        className={linkClass}
+                    >
+                        Categorias
+                    </NavLink>
+
+                    <NavLink
                         to="/produtos"
-                        className={({ isActive }) =>
-                            `d-block text-decoration-none rounded p-3 mb-2 ${
-                                isActive
-                                    ? "bg-primary text-white"
-                                    : "text-white"
-                            }`
-                        }
+                        className={linkClass}
                     >
                         Produtos
                     </NavLink>
 
                     <NavLink
                         to="/clientes"
-                        className={({ isActive }) =>
-                            `d-block text-decoration-none rounded p-3 mb-2 ${
-                                isActive
-                                    ? "bg-primary text-white"
-                                    : "text-white"
-                            }`
-                        }
+                        className={linkClass}
                     >
                         Clientes
                     </NavLink>
 
                     <NavLink
                         to="/vendas"
-                        className={({ isActive }) =>
-                            `d-block text-decoration-none rounded p-3 mb-2 ${
-                                isActive
-                                    ? "bg-primary text-white"
-                                    : "text-white"
-                            }`
-                        }
+                        className={linkClass}
                     >
                         Vendas
                     </NavLink>
 
                     <NavLink
                         to="/estoque"
-                        className={({ isActive }) =>
-                            `d-block text-decoration-none rounded p-3 mb-2 ${
-                                isActive
-                                    ? "bg-primary text-white"
-                                    : "text-white"
-                            }`
-                        }
+                        className={linkClass}
                     >
                         Estoque
                     </NavLink>
 
                 </nav>
 
+                {/* Logout */}
                 <div className="p-3 border-top border-secondary">
-
                     <button
                         type="button"
                         className="btn btn-outline-light w-100"
@@ -105,7 +89,6 @@ export default function Layout() {
                     >
                         Sair
                     </button>
-
                 </div>
 
             </aside>
@@ -113,6 +96,7 @@ export default function Layout() {
             {/* Área principal */}
             <div className="flex-grow-1">
 
+                {/* Header */}
                 <header className="bg-white border-bottom p-3">
                     <div className="d-flex justify-content-between align-items-center">
 
@@ -127,6 +111,7 @@ export default function Layout() {
                     </div>
                 </header>
 
+                {/* Conteúdo da página */}
                 <main>
                     <Outlet />
                 </main>

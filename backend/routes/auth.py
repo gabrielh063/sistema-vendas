@@ -1,18 +1,31 @@
 from flask import Blueprint, request
-from flask_jwt_extended import create_access_token
-from pydantic import ValidationError
+
 from flask_jwt_extended import (
     create_access_token,
     get_jwt_identity,
     jwt_required
 )
 
-from backend.services import usuario_service
+from pydantic import ValidationError
+
+from backend.services import (
+    usuario_service,
+    tenant_service
+)
+
 from backend.schemas.usuario import (
-    UsuarioCreate,
+    RegistroSaaS,
     LoginRequest
 )
-from backend.utils.responses import sucesso, erro
+
+from backend.utils.responses import (
+    sucesso,
+    erro
+)
+
+from backend.tenant import (
+    obter_tenant_atual
+)
 
 
 auth_bp = Blueprint(
@@ -21,22 +34,38 @@ auth_bp = Blueprint(
     url_prefix="/api/auth"
 )
 
-@auth_bp.route("/register", methods=["POST"])
+
+# ============================================================
+# CADASTRO PÚBLICO DO SAAS
+# ============================================================
+
+@auth_bp.route(
+    "/register",
+    methods=["POST"]
+)
 def registrar():
 
-    dados = request.get_json(silent=True)
+    dados = request.get_json(
+        silent=True
+    )
 
     if dados is None:
+
         return erro(
             "CORPO_INVALIDO",
             "O corpo da requisição deve ser um JSON válido.",
             400
         )
 
+    # ========================================================
+    # VALIDAR DADOS
+    # ========================================================
+
     try:
 
-        usuario_data = UsuarioCreate.model_validate(
-            dados
+        registro = (
+            RegistroSaaS
+            .model_validate(dados)
         )
 
     except ValidationError as validation_error:
@@ -48,8 +77,23 @@ def registrar():
             validation_error.errors()
         )
 
-    usuario_existente = usuario_service.buscar_por_email(
-        usuario_data.email.lower().strip()
+    # ========================================================
+    # NORMALIZAR EMAIL
+    # ========================================================
+
+    email = (
+        registro.email
+        .lower()
+        .strip()
+    )
+
+    # ========================================================
+    # VERIFICAR EMAIL
+    # ========================================================
+
+    usuario_existente = (
+        usuario_service
+        .buscar_por_email(email)
     )
 
     if usuario_existente:
@@ -60,39 +104,103 @@ def registrar():
             409
         )
 
+    # ========================================================
+    # CRIAR TENANT + ADMIN
+    # ========================================================
+
     try:
 
-        usuario = usuario_service.criar_usuario(
-            usuario_data
+        tenant, usuario = (
+            tenant_service
+            .criar_tenant_com_admin(
+                empresa=registro.empresa,
+                nome=registro.nome,
+                email=email,
+                senha=registro.senha
+            )
+        )
+
+    except ValueError as validation_error:
+
+        return erro(
+            "CADASTRO_INVALIDO",
+            str(validation_error),
+            400
         )
 
     except Exception as db_error:
 
         return erro(
-            "ERRO_CADASTRO_USUARIO",
-            "Não foi possível cadastrar o usuário.",
-            400,
+            "ERRO_CADASTRO_SAAS",
+            "Não foi possível criar sua conta.",
+            500,
             str(db_error)
         )
 
+    # ========================================================
+    # GERAR TOKEN
+    # ========================================================
+
+    token = create_access_token(
+        identity=str(usuario.id)
+    )
+
+    # ========================================================
+    # RESPOSTA
+    # ========================================================
+
     return sucesso(
-        "Usuário criado com sucesso.",
+        "Conta criada com sucesso.",
         {
-            "id": usuario.id,
-            "nome": usuario.nome,
-            "email": usuario.email,
-            "perfil_id": usuario.perfil_id,
-            "ativo": usuario.ativo
+
+            "access_token": token,
+
+            "usuario": {
+
+                "id": usuario.id,
+
+                "nome": usuario.nome,
+
+                "email": usuario.email,
+
+                "perfil_id": usuario.perfil_id,
+
+                "ativo": usuario.ativo
+            },
+
+            "tenant": {
+
+                "id": tenant.id,
+
+                "nome": tenant.nome,
+
+                "database_name": (
+                    tenant.database_name
+                ),
+
+                "ativo": tenant.ativo
+            }
         },
         201
     )
-    
-@auth_bp.route("/login", methods=["POST"])
+
+
+# ============================================================
+# LOGIN
+# ============================================================
+
+@auth_bp.route(
+    "/login",
+    methods=["POST"]
+)
 def login():
 
-    dados = request.get_json(silent=True)
+    dados = request.get_json(
+        silent=True
+    )
 
     if dados is None:
+
         return erro(
             "CORPO_INVALIDO",
             "O corpo da requisição deve ser um JSON válido.",
@@ -101,8 +209,9 @@ def login():
 
     try:
 
-        login_data = LoginRequest.model_validate(
-            dados
+        login_data = (
+            LoginRequest
+            .model_validate(dados)
         )
 
     except ValidationError as validation_error:
@@ -114,8 +223,13 @@ def login():
             validation_error.errors()
         )
 
-    usuario = usuario_service.buscar_por_email(
-        login_data.email.lower().strip()
+    usuario = (
+        usuario_service
+        .buscar_por_email(
+            login_data.email
+            .lower()
+            .strip()
+        )
     )
 
     if usuario is None:
@@ -134,9 +248,12 @@ def login():
             403
         )
 
-    senha_valida = usuario_service.verificar_senha(
-        usuario,
-        login_data.senha
+    senha_valida = (
+        usuario_service
+        .verificar_senha(
+            usuario,
+            login_data.senha
+        )
     )
 
     if not senha_valida:
@@ -158,27 +275,45 @@ def login():
     return sucesso(
         "Login realizado com sucesso.",
         {
+
             "access_token": token,
+
             "usuario": {
+
                 "id": usuario.id,
+
                 "nome": usuario.nome,
+
                 "email": usuario.email,
+
                 "perfil_id": usuario.perfil_id
             }
         }
     )
-    
-@auth_bp.route("/me", methods=["GET"])
+
+
+# ============================================================
+# USUÁRIO ATUAL
+# ============================================================
+
+@auth_bp.route(
+    "/me",
+    methods=["GET"]
+)
 @jwt_required()
 def usuario_atual():
 
     usuario_id = get_jwt_identity()
 
-    usuario = usuario_service.buscar_por_id(
-        int(usuario_id)
+    usuario = (
+        usuario_service
+        .buscar_por_id(
+            int(usuario_id)
+        )
     )
 
     if usuario is None:
+
         return erro(
             "USUARIO_NAO_ENCONTRADO",
             "Usuário não encontrado.",
@@ -186,6 +321,7 @@ def usuario_atual():
         )
 
     if not usuario.ativo:
+
         return erro(
             "USUARIO_INATIVO",
             "Este usuário está inativo.",
@@ -195,10 +331,57 @@ def usuario_atual():
     return sucesso(
         "Usuário autenticado.",
         {
+
             "id": usuario.id,
+
             "nome": usuario.nome,
+
             "email": usuario.email,
+
             "perfil_id": usuario.perfil_id,
+
             "ativo": usuario.ativo
         }
     )
+
+
+# ============================================================
+# TENANT ATUAL
+# ============================================================
+
+@auth_bp.route(
+    "/tenant",
+    methods=["GET"]
+)
+@jwt_required()
+def tenant_atual():
+
+    try:
+
+        tenant = (
+            obter_tenant_atual()
+        )
+
+        return sucesso(
+            "Tenant identificado com sucesso.",
+            {
+
+                "id": tenant.id,
+
+                "nome": tenant.nome,
+
+                "database_name": (
+                    tenant.database_name
+                ),
+
+                "ativo": tenant.ativo
+            }
+        )
+
+    except ValueError as e:
+
+        return erro(
+            "TENANT_INVALIDO",
+            str(e),
+            400
+        )

@@ -208,6 +208,24 @@ export default function Login() {
 
                         </button>
 
+                        <div className="text-center mt-3">
+
+                            <span className="text-muted">
+                                Ainda não possui uma conta?
+                            </span>
+
+                            {" "}
+
+                            <button
+                                type="button"
+                                className="btn btn-link p-0"
+                                onClick={() => navigate("/cadastro")}
+                            >
+                                Criar minha conta
+                            </button>
+
+                        </div>
+
                     </form>
 
                 </div>

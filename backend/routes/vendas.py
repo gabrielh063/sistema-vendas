@@ -1,14 +1,16 @@
-from flask import Blueprint, request
-from flask_jwt_extended import (get_jwt_identity,jwt_required)
-from pydantic import ValidationError
 from datetime import datetime, timedelta
-from sqlalchemy import and_
 
-from backend.models.cliente import Cliente
-from backend.database import db
+from flask import Blueprint, request
+from flask_jwt_extended import (
+    get_jwt_identity,
+    jwt_required
+)
+from pydantic import ValidationError
+
 from backend.models.venda import Venda
 from backend.schemas.venda import VendaCreate
 from backend.services import venda_service
+from backend.tenant import obter_sessao_tenant
 from backend.utils.responses import sucesso, erro
 
 
@@ -17,6 +19,11 @@ vendas_bp = Blueprint(
     __name__,
     url_prefix="/api/vendas"
 )
+
+
+# ============================================================
+# CRIAR VENDA
+# ============================================================
 
 @vendas_bp.route("/", methods=["POST"])
 @jwt_required()
@@ -27,7 +34,6 @@ def criar_venda():
     )
 
     if dados is None:
-
         return erro(
             "CORPO_INVALIDO",
             "O corpo da requisição deve ser um JSON válido.",
@@ -35,13 +41,11 @@ def criar_venda():
         )
 
     try:
-
         venda_data = VendaCreate.model_validate(
             dados
         )
 
     except ValidationError as validation_error:
-
         return erro(
             "DADOS_INVALIDOS",
             "Os dados enviados são inválidos.",
@@ -65,8 +69,6 @@ def criar_venda():
 
     except ValueError as validation_error:
 
-        db.session.rollback()
-
         return erro(
             "VENDA_INVALIDA",
             str(validation_error),
@@ -75,12 +77,10 @@ def criar_venda():
 
     except Exception as db_error:
 
-        db.session.rollback()
-
         return erro(
             "ERRO_CADASTRO_VENDA",
             "Não foi possível realizar a venda.",
-            400,
+            500,
             str(db_error)
         )
 
@@ -88,42 +88,72 @@ def criar_venda():
         "Venda realizada com sucesso.",
         {
             "id": venda.id,
-            "cliente_id": venda.cliente_id,
-            "usuario_id": venda.usuario_id,
-            "subtotal": float(venda.subtotal),
-            "desconto": float(venda.desconto),
-            "total": float(venda.total),
-            "status": venda.status,
+
+            "cliente_id":
+                venda.cliente_id,
+
+            "usuario_id":
+                venda.usuario_id,
+
+            "subtotal":
+                float(venda.subtotal),
+
+            "desconto":
+                float(venda.desconto),
+
+            "total":
+                float(venda.total),
+
+            "status":
+                venda.status,
+
             "itens": [
                 {
-                    "produto_id": item.produto_id,
-                    "quantidade": float(item.quantidade),
-                    "preco_unitario": float(
-                        item.preco_unitario
-                    ),
-                    "desconto": float(
-                        item.desconto
-                    ),
-                    "subtotal": float(
-                        item.subtotal
-                    )
+                    "produto_id":
+                        item.produto_id,
+
+                    "quantidade":
+                        float(item.quantidade),
+
+                    "preco_unitario":
+                        float(item.preco_unitario),
+
+                    "desconto":
+                        float(item.desconto),
+
+                    "subtotal":
+                        float(item.subtotal)
                 }
+
                 for item in venda.itens
             ]
         },
         201
     )
-    
-@vendas_bp.route("/<int:venda_id>", methods=["GET"])
+
+
+# ============================================================
+# BUSCAR VENDA
+# ============================================================
+
+@vendas_bp.route(
+    "/<int:venda_id>",
+    methods=["GET"]
+)
 @jwt_required()
 def buscar_venda(venda_id):
 
-    venda = Venda.query.get(
-        venda_id
+    session = obter_sessao_tenant()
+
+    venda = (
+        session.query(Venda)
+        .filter(
+            Venda.id == venda_id
+        )
+        .first()
     )
 
     if venda is None:
-
         return erro(
             "VENDA_NAO_ENCONTRADA",
             "Venda não encontrada.",
@@ -133,40 +163,81 @@ def buscar_venda(venda_id):
     return sucesso(
         "Venda encontrada com sucesso.",
         {
-            "id": venda.id,
-            "cliente_id": venda.cliente_id,
-            "usuario_id": venda.usuario_id,
-            "data_venda": venda.data_venda.isoformat(),
-            "subtotal": float(venda.subtotal),
-            "desconto": float(venda.desconto),
-            "total": float(venda.total),
-            "status": venda.status,
-            "observacoes": venda.observacoes,
+            "id":
+                venda.id,
+
+            "cliente_id":
+                venda.cliente_id,
+
+            "usuario_id":
+                venda.usuario_id,
+
+            "data_venda":
+                venda.data_venda.isoformat()
+                if venda.data_venda
+                else None,
+
+            "subtotal":
+                float(venda.subtotal),
+
+            "desconto":
+                float(venda.desconto),
+
+            "total":
+                float(venda.total),
+
+            "status":
+                venda.status,
+
+            "observacoes":
+                venda.observacoes,
+
             "itens": [
                 {
-                    "id": item.id,
-                    "produto_id": item.produto_id,
-                    "quantidade": float(item.quantidade),
-                    "preco_unitario": float(
-                        item.preco_unitario
-                    ),
-                    "desconto": float(
-                        item.desconto
-                    ),
-                    "subtotal": float(
-                        item.subtotal
-                    )
+                    "id":
+                        item.id,
+
+                    "produto_id":
+                        item.produto_id,
+
+                    "quantidade":
+                        float(item.quantidade),
+
+                    "preco_unitario":
+                        float(item.preco_unitario),
+
+                    "desconto":
+                        float(item.desconto),
+
+                    "subtotal":
+                        float(item.subtotal)
                 }
+
                 for item in venda.itens
             ]
         }
     )
-    
-@vendas_bp.route("/", methods=["GET"])
+
+
+# ============================================================
+# LISTAR VENDAS
+# ============================================================
+
+@vendas_bp.route(
+    "/",
+    methods=["GET"]
+)
 @jwt_required()
 def listar_vendas():
 
     try:
+
+        session = obter_sessao_tenant()
+
+        # ----------------------------------------------------
+        # PAGINAÇÃO
+        # ----------------------------------------------------
+
         page = request.args.get(
             "page",
             default=1,
@@ -193,6 +264,10 @@ def listar_vendas():
                 400
             )
 
+        # ----------------------------------------------------
+        # FILTROS
+        # ----------------------------------------------------
+
         status = request.args.get(
             "status"
         )
@@ -210,11 +285,15 @@ def listar_vendas():
             "data_fim"
         )
 
-        query = Venda.query
+        # ----------------------------------------------------
+        # QUERY DO TENANT
+        # ----------------------------------------------------
 
-        # ------------------------------------------
+        query = session.query(Venda)
+
+        # ----------------------------------------------------
         # FILTRO POR STATUS
-        # ------------------------------------------
+        # ----------------------------------------------------
 
         if status:
 
@@ -225,7 +304,6 @@ def listar_vendas():
             }
 
             if status not in status_permitidos:
-
                 return erro(
                     "STATUS_INVALIDO",
                     "Status de venda inválido.",
@@ -236,14 +314,13 @@ def listar_vendas():
                 Venda.status == status
             )
 
-        # ------------------------------------------
+        # ----------------------------------------------------
         # FILTRO POR CLIENTE
-        # ------------------------------------------
+        # ----------------------------------------------------
 
         if cliente_id is not None:
 
             if cliente_id <= 0:
-
                 return erro(
                     "CLIENTE_INVALIDO",
                     "cliente_id deve ser maior que zero.",
@@ -254,9 +331,9 @@ def listar_vendas():
                 Venda.cliente_id == cliente_id
             )
 
-        # ------------------------------------------
+        # ----------------------------------------------------
         # FILTRO DATA INICIAL
-        # ------------------------------------------
+        # ----------------------------------------------------
 
         if data_inicio:
 
@@ -279,9 +356,9 @@ def listar_vendas():
                 Venda.data_venda >= inicio
             )
 
-        # ------------------------------------------
+        # ----------------------------------------------------
         # FILTRO DATA FINAL
-        # ------------------------------------------
+        # ----------------------------------------------------
 
         if data_fim:
 
@@ -309,64 +386,107 @@ def listar_vendas():
                 Venda.data_venda < fim_exclusivo
             )
 
-        # ------------------------------------------
-        # GARANTIR ORDEM
-        # ------------------------------------------
+        # ----------------------------------------------------
+        # ORDENAR
+        # ----------------------------------------------------
 
         query = query.order_by(
             Venda.data_venda.desc(),
             Venda.id.desc()
         )
 
-        # ------------------------------------------
-        # PAGINAÇÃO
-        # ------------------------------------------
+        # ----------------------------------------------------
+        # TOTAL DE REGISTROS
+        # ----------------------------------------------------
 
-        paginacao = query.paginate(
-            page=page,
-            per_page=per_page,
-            error_out=False
+        total = query.count()
+
+        # ----------------------------------------------------
+        # CALCULAR PAGINAÇÃO
+        # ----------------------------------------------------
+
+        offset = (
+            (page - 1) *
+            per_page
+        )
+
+        total_paginas = (
+            (total + per_page - 1)
+            // per_page
+        )
+
+        # ----------------------------------------------------
+        # BUSCAR REGISTROS
+        # ----------------------------------------------------
+
+        vendas_query = (
+            query
+            .offset(offset)
+            .limit(per_page)
+            .all()
         )
 
         vendas = []
 
-        for venda in paginacao.items:
+        for venda in vendas_query:
 
             vendas.append({
-                "id": venda.id,
-                "cliente_id": venda.cliente_id,
-                "usuario_id": venda.usuario_id,
-                "data_venda": (
+
+                "id":
+                    venda.id,
+
+                "cliente_id":
+                    venda.cliente_id,
+
+                "usuario_id":
+                    venda.usuario_id,
+
+                "data_venda":
                     venda.data_venda.isoformat()
-                ),
-                "subtotal": float(
-                    venda.subtotal
-                ),
-                "desconto": float(
-                    venda.desconto
-                ),
-                "total": float(
-                    venda.total
-                ),
-                "status": venda.status,
-                "observacoes": venda.observacoes
+                    if venda.data_venda
+                    else None,
+
+                "subtotal":
+                    float(venda.subtotal),
+
+                "desconto":
+                    float(venda.desconto),
+
+                "total":
+                    float(venda.total),
+
+                "status":
+                    venda.status,
+
+                "observacoes":
+                    venda.observacoes
             })
 
         return sucesso(
             "Vendas listadas com sucesso.",
             {
-                "vendas": vendas,
+                "vendas":
+                    vendas,
+
                 "paginacao": {
-                    "pagina": paginacao.page,
-                    "por_pagina": paginacao.per_page,
-                    "total": paginacao.total,
-                    "total_paginas": paginacao.pages,
-                    "tem_anterior": (
-                        paginacao.has_prev
-                    ),
-                    "tem_proxima": (
-                        paginacao.has_next
-                    )
+
+                    "pagina":
+                        page,
+
+                    "por_pagina":
+                        per_page,
+
+                    "total":
+                        total,
+
+                    "total_paginas":
+                        total_paginas,
+
+                    "tem_anterior":
+                        page > 1,
+
+                    "tem_proxima":
+                        page < total_paginas
                 }
             }
         )
@@ -379,7 +499,12 @@ def listar_vendas():
             500,
             str(e)
         )
-        
+
+
+# ============================================================
+# CANCELAR VENDA
+# ============================================================
+
 @vendas_bp.route(
     "/<int:venda_id>/cancelar",
     methods=["PUT"]
@@ -408,8 +533,6 @@ def cancelar_venda(venda_id):
 
     except Exception as db_error:
 
-        db.session.rollback()
-
         return erro(
             "ERRO_CANCELAMENTO_VENDA",
             "Não foi possível cancelar a venda.",
@@ -420,18 +543,25 @@ def cancelar_venda(venda_id):
     return sucesso(
         "Venda cancelada com sucesso.",
         {
-            "id": venda.id,
-            "cliente_id": venda.cliente_id,
-            "usuario_id": venda.usuario_id,
-            "subtotal": float(
-                venda.subtotal
-            ),
-            "desconto": float(
-                venda.desconto
-            ),
-            "total": float(
-                venda.total
-            ),
-            "status": venda.status
+            "id":
+                venda.id,
+
+            "cliente_id":
+                venda.cliente_id,
+
+            "usuario_id":
+                venda.usuario_id,
+
+            "subtotal":
+                float(venda.subtotal),
+
+            "desconto":
+                float(venda.desconto),
+
+            "total":
+                float(venda.total),
+
+            "status":
+                venda.status
         }
     )

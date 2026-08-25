@@ -23,6 +23,7 @@ produtos_bp = Blueprint(
 # ============================================================
 
 @produtos_bp.route("/", methods=["GET"])
+@jwt_required()
 def listar_produtos():
 
     # ============================================================
@@ -219,6 +220,7 @@ def criar_produto():
 # ============================================================
 
 @produtos_bp.route("/<int:produto_id>", methods=["GET"])
+@jwt_required()
 def buscar_produto(produto_id):
 
     produto = produto_service.buscar_produto(produto_id)
@@ -254,6 +256,7 @@ def buscar_produto(produto_id):
 # ============================================================
 
 @produtos_bp.route("/<int:produto_id>", methods=["PUT"])
+@jwt_required()
 def atualizar_produto(produto_id):
 
     produto = produto_service.buscar_produto(
@@ -326,6 +329,7 @@ def atualizar_produto(produto_id):
 # ============================================================
 
 @produtos_bp.route("/<int:produto_id>", methods=["DELETE"])
+@jwt_required()
 def excluir_produto(produto_id):
 
     produto = produto_service.buscar_produto(

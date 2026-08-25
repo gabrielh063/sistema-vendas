@@ -13,6 +13,20 @@ class Usuario(db.Model):
         autoincrement=True
     )
 
+    tenant_id = db.Column(
+        db.BigInteger,
+        db.ForeignKey(
+            "tenants.id",
+            onupdate="CASCADE"
+        ),
+        nullable=False
+    )
+    
+    tenant = db.relationship(
+        "Tenant",
+        back_populates="usuarios"
+    )
+        
     perfil_id = db.Column(
     db.BigInteger,
     db.ForeignKey(

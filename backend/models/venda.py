@@ -25,10 +25,6 @@ class Venda(db.Model):
 
     usuario_id = db.Column(
         db.BigInteger,
-        db.ForeignKey(
-            "usuarios.id",
-            onupdate="CASCADE"
-        ),
         nullable=False
     )
 

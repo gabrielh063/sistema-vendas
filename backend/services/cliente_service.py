@@ -1,62 +1,134 @@
-from backend.database import db
 from backend.models.cliente import Cliente
+from backend.tenant import obter_sessao_tenant
 
 
 def listar_clientes():
+    session = obter_sessao_tenant()
 
-    return Cliente.query.filter_by(
-        ativo=True
-    ).order_by(
-        Cliente.nome.asc()
-    ).all()
+    try:
+        return (
+            session.query(Cliente)
+            .filter(
+                Cliente.ativo == True
+            )
+            .order_by(
+                Cliente.nome.asc()
+            )
+            .all()
+        )
+
+    finally:
+        session.close()
 
 
 def buscar_cliente(cliente_id):
+    session = obter_sessao_tenant()
 
-    return Cliente.query.get(cliente_id)
+    try:
+        return (
+            session.query(Cliente)
+            .filter(
+                Cliente.id == cliente_id
+            )
+            .first()
+        )
+
+    finally:
+        session.close()
 
 
 def criar_cliente(cliente_data):
+    session = obter_sessao_tenant()
 
-    cliente = Cliente(
-        nome=cliente_data.nome,
-        tipo=cliente_data.tipo,
-        documento=cliente_data.documento,
-        email=cliente_data.email,
-        telefone=cliente_data.telefone,
-        observacoes=cliente_data.observacoes,
-        ativo=True
-    )
-
-    db.session.add(cliente)
-    db.session.commit()
-
-    return cliente
-
-
-def atualizar_cliente(cliente, cliente_data):
-
-    dados = cliente_data.model_dump(
-        exclude_unset=True
-    )
-
-    for campo, valor in dados.items():
-
-        setattr(
-            cliente,
-            campo,
-            valor
+    try:
+        cliente = Cliente(
+            nome=cliente_data.nome,
+            tipo=cliente_data.tipo,
+            documento=cliente_data.documento,
+            email=cliente_data.email,
+            telefone=cliente_data.telefone,
+            observacoes=cliente_data.observacoes,
+            ativo=True
         )
 
-    db.session.commit()
+        session.add(cliente)
+        session.commit()
+        session.refresh(cliente)
 
-    return cliente
+        return cliente
+
+    except Exception:
+        session.rollback()
+        raise
+
+    finally:
+        session.close()
 
 
-def desativar_cliente(cliente):
+def atualizar_cliente(cliente_id, cliente_data):
+    session = obter_sessao_tenant()
 
-    cliente.ativo = False
+    try:
+        cliente = (
+            session.query(Cliente)
+            .filter(
+                Cliente.id == cliente_id
+            )
+            .first()
+        )
 
-    db.session.commit()
+        if cliente is None:
+            return None
 
-    return cliente
+        dados = cliente_data.model_dump(
+            exclude_unset=True
+        )
+
+        for campo, valor in dados.items():
+            setattr(
+                cliente,
+                campo,
+                valor
+            )
+
+        session.commit()
+        session.refresh(cliente)
+
+        return cliente
+
+    except Exception:
+        session.rollback()
+        raise
+
+    finally:
+        session.close()
+
+
+def desativar_cliente(cliente_id):
+    session = obter_sessao_tenant()
+
+    try:
+        cliente = (
+            session.query(Cliente)
+            .filter(
+                Cliente.id == cliente_id
+            )
+            .first()
+        )
+
+        if cliente is None:
+            return None
+
+        cliente.ativo = False
+
+        session.commit()
+        session.refresh(cliente)
+
+        return cliente
+
+    except Exception:
+        session.rollback()
+        raise
+
+    finally:
+        session.close()

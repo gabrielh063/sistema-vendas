@@ -1,4 +1,5 @@
 from flask import Blueprint, request
+from flask_jwt_extended import jwt_required
 from pydantic import ValidationError
 
 from backend.services import categoria_service
@@ -15,7 +16,9 @@ categorias_bp = Blueprint(
     url_prefix="/api/categorias"
 )
 
+
 @categorias_bp.route("/", methods=["GET"])
+@jwt_required()
 def listar_categorias():
 
     categorias = categoria_service.listar_categorias()
@@ -35,8 +38,10 @@ def listar_categorias():
         "Categorias encontradas com sucesso.",
         resultado
     )
-    
+
+
 @categorias_bp.route("/<int:categoria_id>", methods=["GET"])
+@jwt_required()
 def buscar_categoria(categoria_id):
 
     categoria = categoria_service.buscar_categoria(
@@ -44,6 +49,7 @@ def buscar_categoria(categoria_id):
     )
 
     if categoria is None:
+
         return erro(
             "CATEGORIA_NAO_ENCONTRADA",
             "Categoria não encontrada.",
@@ -60,12 +66,15 @@ def buscar_categoria(categoria_id):
         }
     )
 
+
 @categorias_bp.route("/", methods=["POST"])
+@jwt_required()
 def criar_categoria():
 
     dados = request.get_json(silent=True)
 
     if dados is None:
+
         return erro(
             "CORPO_INVALIDO",
             "O corpo da requisição deve ser um JSON válido.",
@@ -116,8 +125,10 @@ def criar_categoria():
         },
         201
     )
-    
+
+
 @categorias_bp.route("/<int:categoria_id>", methods=["PUT"])
+@jwt_required()
 def atualizar_categoria(categoria_id):
 
     categoria = categoria_service.buscar_categoria(
@@ -125,6 +136,7 @@ def atualizar_categoria(categoria_id):
     )
 
     if categoria is None:
+
         return erro(
             "CATEGORIA_NAO_ENCONTRADA",
             "Categoria não encontrada.",
@@ -134,6 +146,7 @@ def atualizar_categoria(categoria_id):
     dados = request.get_json(silent=True)
 
     if dados is None:
+
         return erro(
             "CORPO_INVALIDO",
             "O corpo da requisição deve ser um JSON válido.",
@@ -184,8 +197,10 @@ def atualizar_categoria(categoria_id):
             "ativo": categoria.ativo
         }
     )
-    
+
+
 @categorias_bp.route("/<int:categoria_id>", methods=["DELETE"])
+@jwt_required()
 def excluir_categoria(categoria_id):
 
     categoria = categoria_service.buscar_categoria(
@@ -193,6 +208,7 @@ def excluir_categoria(categoria_id):
     )
 
     if categoria is None:
+
         return erro(
             "CATEGORIA_NAO_ENCONTRADA",
             "Categoria não encontrada.",
@@ -200,6 +216,7 @@ def excluir_categoria(categoria_id):
         )
 
     if not categoria.ativo:
+
         return erro(
             "CATEGORIA_JA_DESATIVADA",
             "A categoria já está desativada.",

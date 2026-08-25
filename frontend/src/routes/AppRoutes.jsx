@@ -12,7 +12,8 @@ import Clientes from "../pages/Clientes";
 import Vendas from "../pages/Vendas";
 import Estoque from "../pages/Estoque";
 import Layout from "../components/Layout";
-
+import Categorias from "../pages/Categorias";
+import Cadastro from "../pages/Cadastro";
 
 function ProtectedRoute({ children }) {
 
@@ -43,6 +44,11 @@ export default function AppRoutes() {
                 <Route
                     path="/login"
                     element={<Login />}
+                />
+
+                <Route
+                    path="/cadastro"
+                    element={<Cadastro />}
                 />
 
                 <Route
@@ -77,6 +83,11 @@ export default function AppRoutes() {
                         path="/estoque"
                         element={<Estoque />}
                     />
+                    
+                    <Route
+                        path="/categorias"
+                        element={<Categorias />}
+                    />
 
                 </Route>
 
@@ -89,7 +100,7 @@ export default function AppRoutes() {
                         />
                     }
                 />
-
+                
                 <Route
                     path="*"
                     element={

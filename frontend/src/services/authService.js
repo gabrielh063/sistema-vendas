@@ -1,9 +1,8 @@
 import { api } from "./api";
 
-export async function login(
-    email,
-    senha
-) {
+
+export async function login(email, senha) {
+
     const resposta = await api.post(
         "/auth/login",
         {
@@ -30,6 +29,43 @@ export async function login(
     return resposta;
 }
 
+
+export async function registrar(
+    empresa,
+    nome,
+    email,
+    senha
+) {
+
+    const resposta = await api.post(
+        "/auth/register",
+        {
+            empresa,
+            nome,
+            email,
+            senha
+        }
+    );
+
+    const token =
+        resposta?.dados?.access_token ||
+        resposta?.access_token;
+
+    if (!token) {
+        throw new Error(
+            "Token não foi retornado pela API."
+        );
+    }
+
+    localStorage.setItem(
+        "access_token",
+        token
+    );
+
+    return resposta;
+}
+
+
 export function logout() {
 
     localStorage.removeItem(
@@ -40,6 +76,7 @@ export function logout() {
         "/login";
 }
 
+
 export function isAuthenticated() {
 
     return Boolean(
@@ -47,4 +84,4 @@ export function isAuthenticated() {
             "access_token"
         )
     );
-}
+} 

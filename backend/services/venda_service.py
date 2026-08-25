@@ -1,10 +1,11 @@
 from decimal import Decimal, ROUND_HALF_UP
 
-from backend.database import db
 from backend.models.cliente import Cliente
 from backend.models.produto import Produto
 from backend.models.venda import Venda
 from backend.models.venda_item import VendaItem
+
+from backend.tenant import obter_sessao_tenant
 from backend.services import estoque_service
 
 
@@ -15,7 +16,6 @@ def dinheiro(valor):
     """
     Normaliza valores monetários para duas casas decimais.
     """
-
     return Decimal(
         str(valor)
     ).quantize(
@@ -32,59 +32,55 @@ def criar_venda(
     itens
 ):
     """
-    Cria uma venda completa.
+    Cria uma venda completa dentro do banco
+    do tenant atual.
 
-    Esta função controla toda a transação:
-
-        Venda
-        VendaItens
-        EstoqueMovimentacoes
-
-    Se qualquer etapa falhar, a transação
-    deve ser revertida pelo chamador.
+    Toda a operação utiliza uma única sessão
+    e uma única transação.
     """
+
+    session = obter_sessao_tenant()
 
     try:
 
-        # --------------------------------------------------
-        # 1. Validar cliente
-        # --------------------------------------------------
+        # ==================================================
+        # 1. VALIDAR CLIENTE
+        # ==================================================
 
         if cliente_id is not None:
 
-            cliente = Cliente.query.get(
-                cliente_id
+            cliente = (
+                session.query(Cliente)
+                .filter(
+                    Cliente.id == cliente_id
+                )
+                .first()
             )
 
             if cliente is None:
-
                 raise ValueError(
                     "Cliente não encontrado."
                 )
 
             if not cliente.ativo:
-
                 raise ValueError(
                     "O cliente está desativado."
                 )
 
-        # --------------------------------------------------
-        # 2. Validar desconto da venda
-        # --------------------------------------------------
+        # ==================================================
+        # 2. VALIDAR DESCONTO
+        # ==================================================
 
-        desconto = dinheiro(
-            desconto
-        )
+        desconto = dinheiro(desconto)
 
         if desconto < 0:
-
             raise ValueError(
                 "O desconto não pode ser negativo."
             )
 
-        # --------------------------------------------------
-        # 3. Criar venda
-        # --------------------------------------------------
+        # ==================================================
+        # 3. CRIAR VENDA
+        # ==================================================
 
         venda = Venda(
             cliente_id=cliente_id,
@@ -94,64 +90,58 @@ def criar_venda(
             status="ABERTA"
         )
 
-        db.session.add(
-            venda
-        )
+        session.add(venda)
 
-        # Precisamos do ID da venda antes
-        # de criar as movimentações de estoque.
-        db.session.flush()
+        # Precisamos do ID antes das movimentações
+        session.flush()
 
-        subtotal_venda = Decimal(
-            "0.00"
-        )
+        subtotal_venda = Decimal("0.00")
 
         produtos_processados = set()
 
-        # --------------------------------------------------
-        # 4. Processar itens
-        # --------------------------------------------------
+        # ==================================================
+        # 4. PROCESSAR ITENS
+        # ==================================================
 
         for item_data in itens:
 
             produto_id = item_data.produto_id
 
             # ----------------------------------------------
-            # Impedir produto duplicado
+            # Produto duplicado
             # ----------------------------------------------
 
             if produto_id in produtos_processados:
-
                 raise ValueError(
                     f"O produto {produto_id} "
                     "foi informado mais de uma vez."
                 )
 
-            produtos_processados.add(
-                produto_id
-            )
+            produtos_processados.add(produto_id)
 
             # ----------------------------------------------
-            # Buscar produto
+            # Buscar produto no tenant
             # ----------------------------------------------
 
-            produto = Produto.query.get(
-                produto_id
+            produto = (
+                session.query(Produto)
+                .filter(
+                    Produto.id == produto_id
+                )
+                .first()
             )
 
             if produto is None:
-
                 raise ValueError(
                     f"Produto {produto_id} "
                     "não encontrado."
                 )
 
             # ----------------------------------------------
-            # Verificar produto ativo
+            # Produto ativo
             # ----------------------------------------------
 
             if not produto.ativo:
-
                 raise ValueError(
                     f"O produto {produto.nome} "
                     "está inativo."
@@ -166,13 +156,12 @@ def criar_venda(
             )
 
             if quantidade <= 0:
-
                 raise ValueError(
                     "A quantidade deve ser maior que zero."
                 )
 
             # ----------------------------------------------
-            # Preço atual do produto
+            # Preço
             # ----------------------------------------------
 
             preco_unitario = dinheiro(
@@ -188,7 +177,7 @@ def criar_venda(
             )
 
             # ----------------------------------------------
-            # Calcular subtotal do item
+            # Subtotal
             # ----------------------------------------------
 
             valor_bruto = (
@@ -200,7 +189,6 @@ def criar_venda(
             )
 
             if subtotal_item < 0:
-
                 raise ValueError(
                     f"O desconto do produto "
                     f"{produto.nome} não pode ser "
@@ -220,7 +208,6 @@ def criar_venda(
                 )
 
                 if saldo_atual < quantidade:
-
                     raise ValueError(
                         f"Estoque insuficiente para "
                         f"o produto {produto.nome}. "
@@ -228,7 +215,7 @@ def criar_venda(
                     )
 
             # ----------------------------------------------
-            # Criar item da venda
+            # Criar item
             # ----------------------------------------------
 
             venda_item = VendaItem(
@@ -242,22 +229,14 @@ def criar_venda(
                 desconto=desconto_item,
                 subtotal=subtotal_item
             )
-            
-            db.session.add(
-                venda_item
-            )
 
-            # ----------------------------------------------
-            # Acumular subtotal
-            # ----------------------------------------------
+            session.add(venda_item)
 
-            subtotal_venda += (
-                subtotal_item
-            )
+            subtotal_venda += subtotal_item
 
-        # --------------------------------------------------
-        # 5. Calcular total
-        # --------------------------------------------------
+        # ==================================================
+        # 5. CALCULAR TOTAL
+        # ==================================================
 
         subtotal_venda = dinheiro(
             subtotal_venda
@@ -268,27 +247,21 @@ def criar_venda(
         )
 
         if total_venda < 0:
-
             raise ValueError(
                 "O desconto da venda não pode "
                 "ser maior que o subtotal."
             )
 
-        # --------------------------------------------------
-        # 6. Atualizar venda
-        # --------------------------------------------------
+        # ==================================================
+        # 6. ATUALIZAR VENDA
+        # ==================================================
 
-        venda.subtotal = (
-            subtotal_venda
-        )
+        venda.subtotal = subtotal_venda
+        venda.total = total_venda
 
-        venda.total = (
-            total_venda
-        )
-
-        # --------------------------------------------------
-        # 7. Baixar estoque
-        # --------------------------------------------------
+        # ==================================================
+        # 7. BAIXAR ESTOQUE
+        # ==================================================
 
         for item_data in itens:
 
@@ -298,13 +271,18 @@ def criar_venda(
                 str(item_data.quantidade)
             )
 
-            produto = Produto.query.get(
-                produto_id
+            produto = (
+                session.query(Produto)
+                .filter(
+                    Produto.id == produto_id
+                )
+                .first()
             )
 
             if produto is None:
                 raise ValueError(
-                    f"Produto {produto_id} não encontrado."
+                    f"Produto {produto_id} "
+                    "não encontrado."
                 )
 
             if produto.controla_estoque:
@@ -318,29 +296,27 @@ def criar_venda(
                     origem_id=venda.id,
                     observacao=f"Venda #{venda.id}"
                 )
-        # --------------------------------------------------
-        # 8. Concluir venda
-        # --------------------------------------------------
+
+        # ==================================================
+        # 8. CONCLUIR VENDA
+        # ==================================================
 
         venda.status = "CONCLUIDA"
 
-        # --------------------------------------------------
-        # 9. Commit único
-        # --------------------------------------------------
+        # ==================================================
+        # 9. COMMIT ÚNICO
+        # ==================================================
 
-        db.session.commit()
+        session.commit()
 
         return venda
 
     except Exception:
 
-        # ----------------------------------------------
-        # Rollback de TODA a operação
-        # ----------------------------------------------
-
-        db.session.rollback()
+        session.rollback()
 
         raise
+
 
 def cancelar_venda(
     venda_id,
@@ -350,99 +326,82 @@ def cancelar_venda(
     Cancela uma venda concluída e realiza
     o estorno dos produtos no estoque.
 
-    O cancelamento não exclui a venda.
-
-    Para cada item que controla estoque,
-    é criada uma movimentação:
-
-        DEVOLUCAO_CLIENTE
-
-    Toda a operação utiliza uma única transação.
+    A venda não é excluída.
     """
+
+    session = obter_sessao_tenant()
 
     try:
 
-        # --------------------------------------------------
-        # 1. Buscar venda
-        # --------------------------------------------------
+        # ==================================================
+        # 1. BUSCAR VENDA
+        # ==================================================
 
-        venda = Venda.query.get(
-            venda_id
+        venda = (
+            session.query(Venda)
+            .filter(
+                Venda.id == venda_id
+            )
+            .first()
         )
 
         if venda is None:
-
             raise ValueError(
                 "Venda não encontrada."
             )
 
-        # --------------------------------------------------
-        # 2. Verificar status
-        # --------------------------------------------------
+        # ==================================================
+        # 2. VALIDAR STATUS
+        # ==================================================
 
         if venda.status == "CANCELADA":
-
             raise ValueError(
                 "A venda já está cancelada."
             )
 
         if venda.status != "CONCLUIDA":
-
             raise ValueError(
-                "Somente vendas concluídas podem ser canceladas."
+                "Somente vendas concluídas "
+                "podem ser canceladas."
             )
 
-        # --------------------------------------------------
-        # 3. Verificar se existem itens
-        # --------------------------------------------------
+        # ==================================================
+        # 3. VALIDAR ITENS
+        # ==================================================
 
         if not venda.itens:
-
             raise ValueError(
                 "A venda não possui itens para estornar."
             )
 
-        # --------------------------------------------------
-        # 4. Estornar estoque
-        # --------------------------------------------------
+        # ==================================================
+        # 4. ESTORNAR ESTOQUE
+        # ==================================================
 
         for item in venda.itens:
 
-            # ----------------------------------------------
-            # Produto pode ter sido excluído?
-            # ----------------------------------------------
-
             if item.produto_id is None:
-
-                # Como o produto_id é nullable=False,
-                # normalmente isso não acontecerá.
                 raise ValueError(
                     f"O item #{item.id} da venda "
                     "não possui produto associado."
                 )
 
-            produto = Produto.query.get(
-                item.produto_id
+            produto = (
+                session.query(Produto)
+                .filter(
+                    Produto.id == item.produto_id
+                )
+                .first()
             )
 
             if produto is None:
-
                 raise ValueError(
                     f"O produto do item #{item.id} "
                     "não foi encontrado."
                 )
 
-            # ----------------------------------------------
-            # Somente produtos que controlam estoque
-            # ----------------------------------------------
-
             if not produto.controla_estoque:
-
                 continue
-
-            # ----------------------------------------------
-            # Criar movimentação de estorno
-            # ----------------------------------------------
 
             estoque_service.criar_movimentacao(
                 produto_id=item.produto_id,
@@ -458,26 +417,22 @@ def cancelar_venda(
                 )
             )
 
-        # --------------------------------------------------
-        # 5. Alterar status da venda
-        # --------------------------------------------------
+        # ==================================================
+        # 5. ALTERAR STATUS
+        # ==================================================
 
         venda.status = "CANCELADA"
 
-        # --------------------------------------------------
-        # 6. Commit único
-        # --------------------------------------------------
+        # ==================================================
+        # 6. COMMIT
+        # ==================================================
 
-        db.session.commit()
+        session.commit()
 
         return venda
 
     except Exception:
 
-        # --------------------------------------------------
-        # Rollback completo
-        # --------------------------------------------------
-
-        db.session.rollback()
+        session.rollback()
 
         raise
